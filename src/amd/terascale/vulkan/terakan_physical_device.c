@@ -1428,9 +1428,18 @@ terakan_GetPhysicalDeviceMemoryProperties2(
       VkDeviceSize const app_usage = memory_budget->heapUsage[i];
       VkDeviceSize free_space;
       if (heap->flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
+#if defined(__SIZEOF_INT128__)
          free_space = total_vram_size != 0
                          ? (VkDeviceSize)(((__uint128_t)vram_free * heap->size) / total_vram_size)
                          : 0;
+#else
+         /* 32-bit targets have no 128-bit integers.  The x87 long double has a
+          * 64-bit mantissa, which represents the product of two values below
+          * 2^32 exactly; VRAM/heap sizes on this hardware are far below that. */
+         free_space = total_vram_size != 0
+                         ? (VkDeviceSize)(((long double)vram_free * heap->size) / total_vram_size)
+                         : 0;
+#endif
       } else {
          free_space = heap->size - MIN2(heap->size, MAX2(gtt_system_usage, app_usage));
       }

@@ -32,8 +32,24 @@
 void *
 terakan_bo_map(struct terakan_bo * const bo)
 {
-   if (bo->mapping == NULL) {
+   return terakan_bo_map_at(bo, NULL);
+}
+
+void *
+terakan_bo_map_at(struct terakan_bo * const bo, void * const addr)
+{
+   if (bo->mapping != NULL) {
+      if (addr == NULL || bo->mapping == addr) {
+         return bo->mapping;
+      }
+      terakan_bo_unmap(bo);
+   }
+   if (addr != NULL && bo->device->winsys_fn->bo->map_at_impl != NULL) {
+      bo->mapping = bo->device->winsys_fn->bo->map_at_impl(bo, addr);
+      bo->mapping_placed = true;
+   } else {
       bo->mapping = bo->device->winsys_fn->bo->map_impl(bo);
+      bo->mapping_placed = false;
    }
    return bo->mapping;
 }
@@ -44,8 +60,19 @@ terakan_bo_unmap(struct terakan_bo * const bo)
    if (bo->mapping == NULL) {
       return;
    }
-   bo->device->winsys_fn->bo->unmap_impl(bo);
+   if (!bo->mapping_placed) {
+      bo->device->winsys_fn->bo->unmap_impl(bo);
+   }
    bo->mapping = NULL;
+   bo->mapping_placed = false;
+}
+
+void
+terakan_bo_unmap_reserve(struct terakan_bo * const bo)
+{
+   /* The client owns the placed address reservation and will release it itself. */
+   bo->mapping = NULL;
+   bo->mapping_placed = false;
 }
 
 void
@@ -72,4 +99,5 @@ terakan_bo_init(struct terakan_bo * const bo, struct terakan_device * const devi
    bo->creation_number = p_atomic_inc_return(&device->last_bo_creation_number);
 
    bo->mapping = NULL;
+   bo->mapping_placed = false;
 }

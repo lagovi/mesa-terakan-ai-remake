@@ -96,7 +96,7 @@ terakan_bo_drm_radeon_export_fd(struct terakan_bo * const bo_base, bool const wr
 }
 
 static void *
-terakan_bo_drm_radeon_map_impl(struct terakan_bo * const bo_base)
+terakan_bo_drm_radeon_map_at_impl(struct terakan_bo * const bo_base, void * const addr)
 {
    struct terakan_bo_drm_radeon const * const bo =
       container_of(bo_base, struct terakan_bo_drm_radeon const, base);
@@ -119,7 +119,11 @@ terakan_bo_drm_radeon_map_impl(struct terakan_bo * const bo_base)
       return NULL;
    }
 
-   void * const mapping = os_mmap(NULL, (size_t)bo->base.size, PROT_READ | PROT_WRITE, MAP_SHARED,
+   int map_flags = MAP_SHARED;
+   if (addr != NULL) {
+      map_flags |= MAP_FIXED;
+   }
+   void * const mapping = os_mmap(addr, (size_t)bo->base.size, PROT_READ | PROT_WRITE, map_flags,
                                   device->render_node_fd, (off_t)gem_mmap_arguments.addr_ptr);
    if (mapping == MAP_FAILED) {
       vk_loge(VK_LOG_OBJS(terakan_device_log_obj(&device->base)),
@@ -128,6 +132,12 @@ terakan_bo_drm_radeon_map_impl(struct terakan_bo * const bo_base)
    }
 
    return mapping;
+}
+
+static void *
+terakan_bo_drm_radeon_map_impl(struct terakan_bo * const bo_base)
+{
+   return terakan_bo_drm_radeon_map_at_impl(bo_base, NULL);
 }
 
 static void
@@ -385,6 +395,7 @@ struct terakan_bo_winsys_fn const terakan_bo_drm_radeon_fn = {
    .set_tiling = terakan_bo_drm_radeon_set_tiling,
    .export_fd = terakan_bo_drm_radeon_export_fd,
    .map_impl = terakan_bo_drm_radeon_map_impl,
+   .map_at_impl = terakan_bo_drm_radeon_map_at_impl,
    .unmap_impl = terakan_bo_drm_radeon_unmap_impl,
    .free_impl = terakan_bo_drm_radeon_free_impl,
    .allocate_device_memory = terakan_bo_drm_radeon_allocate_device_memory,

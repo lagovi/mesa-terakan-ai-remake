@@ -141,7 +141,11 @@ terakan_UnmapMemory2KHR(UNUSED VkDevice const device,
    struct terakan_device_memory * const device_memory =
       terakan_device_memory_from_handle(pMemoryUnmapInfo->memory);
 
-   terakan_bo_unmap(device_memory->bo);
+   if (pMemoryUnmapInfo->flags & VK_MEMORY_UNMAP_RESERVE_BIT_EXT) {
+      terakan_bo_unmap_reserve(device_memory->bo);
+   } else {
+      terakan_bo_unmap(device_memory->bo);
+   }
 
    return VK_SUCCESS;
 }
@@ -153,7 +157,21 @@ terakan_MapMemory2KHR(VkDevice const deviceHandle, VkMemoryMapInfoKHR const * co
    struct terakan_device_memory * const device_memory =
       terakan_device_memory_from_handle(pMemoryMapInfo->memory);
 
-   void * const mapping = terakan_bo_map(device_memory->bo);
+   void * placed_address = NULL;
+   if (pMemoryMapInfo->flags & VK_MEMORY_MAP_PLACED_BIT_EXT) {
+      vk_foreach_struct_const (ext, pMemoryMapInfo->pNext) {
+         if (ext->sType == VK_STRUCTURE_TYPE_MEMORY_MAP_PLACED_INFO_EXT) {
+            placed_address =
+               ((VkMemoryMapPlacedInfoEXT const *)ext)->pPlacedAddress;
+            break;
+         }
+      }
+      if (placed_address == NULL) {
+         return vk_error(terakan_device_from_handle(deviceHandle), VK_ERROR_VALIDATION_FAILED_EXT);
+      }
+   }
+
+   void * const mapping = terakan_bo_map_at(device_memory->bo, placed_address);
    if (mapping == NULL) {
       return vk_error(terakan_device_from_handle(deviceHandle), VK_ERROR_MEMORY_MAP_FAILED);
    }

@@ -106,10 +106,17 @@ struct terakan_bo {
    uint32_t creation_number;
 
    void * mapping;
+
+   /* The mapping address was provided by the client (VK_EXT_map_memory_placed) and is owned by it,
+    * so it must not be unmapped by the winsys.
+    */
+   bool mapping_placed;
 };
 
 void * terakan_bo_map(struct terakan_bo * bo);
+void * terakan_bo_map_at(struct terakan_bo * bo, void * addr);
 void terakan_bo_unmap(struct terakan_bo * bo);
+void terakan_bo_unmap_reserve(struct terakan_bo * bo);
 
 /* If the buffer is currently mapped, freeing it implicitly unmaps it. */
 void terakan_bo_free(struct terakan_bo * bo, VkAllocationCallbacks const * allocator);
@@ -125,6 +132,8 @@ struct terakan_bo_winsys_fn {
    int (*export_fd)(struct terakan_bo * bo, bool writable);
 
    void * (*map_impl)(struct terakan_bo * bo);
+   /* Optional, for winsys backends that can honor a client-provided address. */
+   void * (*map_at_impl)(struct terakan_bo * bo, void * addr);
    void (*unmap_impl)(struct terakan_bo * bo);
 
    void (*free_impl)(struct terakan_bo * bo, VkAllocationCallbacks const * allocator);

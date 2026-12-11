@@ -1182,6 +1182,14 @@ terakan_physical_device_get_capabilities(
    /* VK_KHR_map_memory2 (#272). */
    extensions_out->KHR_map_memory2 = true;
 
+   /* VK_EXT_map_memory_placed (#273). Wine's WoW64 uses this to keep Vulkan memory mappings
+    * reachable from 32-bit applications running in a 64-bit host process.
+    */
+   extensions_out->EXT_map_memory_placed = true;
+   features_out->memoryMapPlaced = true;
+   features_out->memoryUnmapReserve = true;
+   properties_out->minPlacedMemoryMapAlignment = min_memory_map_alignment;
+
    /* VK_EXT_texel_buffer_alignment (#282, Vulkan 1.3). */
    extensions_out->EXT_texel_buffer_alignment = true;
    features_out->texelBufferAlignment = true;

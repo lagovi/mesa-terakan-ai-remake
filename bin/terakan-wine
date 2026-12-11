@@ -7,6 +7,7 @@ terakan_runner="$repo_root/bin/terakan-run"
 dxvk_dir=${TERAKAN_DXVK_DIR:-}
 use_dxvk=true
 created_dxvk_links=()
+game_arch=x64
 
 wine_prefix=${WINEPREFIX:-${TERAKAN_WINEPREFIX:-"$HOME/.wine"}}
 wine_arch=${WINEARCH:-${TERAKAN_WINEARCH:-win64}}
@@ -24,35 +25,66 @@ sets); this wrapper avoids that by defaulting to its own prefix and
 initializing it on first use.
 
 Options:
-  --dxvk-sarek DIR  use 64-bit DXVK-Sarek DLLs from DIR
+  --dxvk-sarek DIR  use DXVK-Sarek DLLs from DIR; DIR may be an x32/x64
+                    directory or a root containing both, selected by the
+                    target executable's bitness
   --no-dxvk-sarek   don't stage DXVK-Sarek or alter WINEDLLPATH/OVERRIDES
   --doctor          print resolved paths and validate the local build
   -h, --help        show this help
 
 Environment:
   TERAKAN_BUILD_DIR    override the Mesa build directory (used by terakan-run)
-  TERAKAN_DXVK_DIR     override the DXVK-Sarek x64 directory
+  TERAKAN_DXVK_DIR     override the DXVK-Sarek directory (root, x32 or x64)
   WINEPREFIX           use this prefix instead of the default
   TERAKAN_WINEPREFIX   default prefix when WINEPREFIX is unset (default: ~/.wine)
   WINEARCH             wine prefix architecture (default: win64)
 EOF
 }
 
+detect_game_arch() {
+  local argument
+  for argument in "$@"; do
+    case "$argument" in
+      *.[eE][xX][eE])
+        [[ -f "$argument" ]] || continue
+        if file -b -- "$argument" 2>/dev/null | grep -q 'PE32+'; then
+          game_arch=x64
+        else
+          game_arch=x32
+        fi
+        ;;
+    esac
+  done
+}
+
 resolve_dxvk() {
+  local root
   if [[ -z "$dxvk_dir" ]]; then
-    local sibling_dxvk="$repo_root/../DXVK-Sarek/x64"
-    if [[ -r "$sibling_dxvk/dxgi.dll" && -r "$sibling_dxvk/d3d11.dll" ]]; then
-      dxvk_dir=$(cd -- "$sibling_dxvk" && pwd -P)
+    root="$repo_root/../DXVK-Sarek"
+    if [[ -r "$root/$game_arch/dxgi.dll" ]]; then
+      dxvk_dir="$root/$game_arch"
+    elif [[ -r "$root/dxgi.dll" ]]; then
+      dxvk_dir="$root"
+    else
+      return
     fi
   else
     dxvk_dir=$(cd -- "$dxvk_dir" 2>/dev/null && pwd -P) || {
       echo "terakan-wine: DXVK-Sarek directory does not exist: $dxvk_dir" >&2
       exit 1
     }
-    if [[ ! -r "$dxvk_dir/dxgi.dll" || ! -r "$dxvk_dir/d3d11.dll" ]]; then
-      echo "terakan-wine: dxgi.dll and d3d11.dll are required in $dxvk_dir" >&2
-      exit 1
+    if [[ ! -r "$dxvk_dir/dxgi.dll" && -r "$dxvk_dir/$game_arch/dxgi.dll" ]]; then
+      dxvk_dir=$(cd -- "$dxvk_dir/$game_arch" && pwd -P)
     fi
+  fi
+  dxvk_dir=$(cd -- "$dxvk_dir" && pwd -P)
+  if [[ ! -r "$dxvk_dir/dxgi.dll" ]]; then
+    echo "terakan-wine: dxgi.dll is required in $dxvk_dir" >&2
+    exit 1
+  fi
+  if [[ ! -r "$dxvk_dir/d3d9.dll" && ! -r "$dxvk_dir/d3d11.dll" ]]; then
+    echo "terakan-wine: d3d9.dll or d3d11.dll is required in $dxvk_dir" >&2
+    exit 1
   fi
 }
 
@@ -100,7 +132,7 @@ stage_dxvk_for_command() {
 
   local game_dir=${game_executable%/*}
   local dll source destination resolved
-  for dll in dxgi.dll d3d11.dll d3d10core.dll; do
+  for dll in dxgi.dll d3d9.dll d3d11.dll d3d10core.dll; do
     source="$dxvk_dir/$dll"
     [[ -r "$source" ]] || continue
     destination="$game_dir/$dll"
@@ -166,6 +198,8 @@ if [[ ! -x "$terakan_runner" ]]; then
   exit 1
 fi
 
+detect_game_arch "$@"
+
 if $use_dxvk; then
   resolve_dxvk
 fi
@@ -181,6 +215,7 @@ if $doctor; then
   printf 'wine prefix:  %s%s\n' "$wine_prefix" \
     "$([[ -f "$wine_prefix/system.reg" ]] && printf ' [initialized]' || printf ' [will be created]')"
   printf 'wine arch:    %s\n' "$wine_arch"
+  printf 'game arch:    %s\n' "$game_arch"
   if $use_dxvk && [[ -n "$dxvk_dir" ]]; then
     printf 'DXVK-Sarek:   %s [ok]\n' "$dxvk_dir"
   elif $use_dxvk; then
@@ -211,7 +246,7 @@ fi
 
 if $use_dxvk && [[ -n "$dxvk_dir" ]]; then
   export WINEDLLPATH="$dxvk_dir${WINEDLLPATH:+:$WINEDLLPATH}"
-  native_overrides='d3d11=n;d3d10=n;d3d10core=n;dxgi=n'
+  native_overrides='d3d11=n;d3d10=n;d3d10core=n;d3d9=n;dxgi=n'
   export WINEDLLOVERRIDES="$native_overrides${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"
   stage_dxvk_for_command "$@"
 fi

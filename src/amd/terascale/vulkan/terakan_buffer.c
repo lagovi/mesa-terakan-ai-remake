@@ -37,6 +37,7 @@
 #include "vk_log.h"
 #include "vk_util.h"
 
+#include <inttypes.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -174,9 +175,26 @@ terakan_GetDeviceBufferMemoryRequirements(VkDevice const deviceHandle,
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL
-terakan_BindBufferMemory2(UNUSED VkDevice const device, uint32_t const bindInfoCount,
+terakan_BindBufferMemory2(VkDevice const device, uint32_t const bindInfoCount,
                           VkBindBufferMemoryInfo const * const pBindInfos)
 {
+   /* Ported from upstream Triang3l (2207cb86): validate the binding range instead of
+    * silently producing an out-of-bounds VA. */
+   for (uint32_t bind_info_index = 0; bind_info_index < bindInfoCount; ++bind_info_index) {
+      VkBindBufferMemoryInfo const * const bind_info = &pBindInfos[bind_info_index];
+      struct terakan_buffer const * const buffer = terakan_buffer_from_handle(bind_info->buffer);
+      struct terakan_device_memory const * const memory =
+         terakan_device_memory_from_handle(bind_info->memory);
+      if (unlikely(bind_info->memoryOffset > memory->vk.size ||
+                   memory->vk.size - bind_info->memoryOffset < buffer->vk.size)) {
+         return vk_errorf(
+            terakan_device_from_handle(device), VK_ERROR_VALIDATION_FAILED_EXT,
+            "Device memory allocation with a size of %" PRIu64 " bytes is too small to bind a "
+            "buffer with a size of %" PRIu64 " bytes at an offset of %" PRIu64 " bytes to it",
+            memory->vk.size, buffer->vk.size, bind_info->memoryOffset);
+      }
+   }
+
    for (uint32_t bind_info_index = 0; bind_info_index < bindInfoCount; ++bind_info_index) {
       VkBindBufferMemoryInfo const * const bind_info = &pBindInfos[bind_info_index];
       struct terakan_buffer * const buffer = terakan_buffer_from_handle(bind_info->buffer);

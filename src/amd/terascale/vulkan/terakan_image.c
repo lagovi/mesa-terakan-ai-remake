@@ -2056,6 +2056,7 @@ terakan_CreateImage(VkDevice const deviceHandle, VkImageCreateInfo const * const
 
 fail_image:
    vk_image_finish(&image->vk);
+   vk_free2(&device->vk.alloc, pAllocator, image);
    return result;
 }
 

@@ -1678,6 +1678,8 @@ AluInstr::from_nir(nir_alu_instr *alu, Shader& shader)
       return emit_any_all_icomp(*alu, op2_setne_int, 4, false, shader);
    case nir_op_b32csel:
       return emit_alu_op3(*alu, op3_cnde_int, shader, {0, 2, 1});
+   case nir_op_icsel_eqz:
+      return emit_alu_op3(*alu, op3_cnde_int, shader, {0, 2, 1});
 
    case nir_op_fabs:
       return emit_alu_op1(*alu, op1_mov, shader, mod_src0_abs);

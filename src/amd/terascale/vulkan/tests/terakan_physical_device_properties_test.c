@@ -242,10 +242,16 @@ main(void)
 
    TEST_CHECK(subgroup.subgroupSize != 0);
    TEST_CHECK((subgroup.subgroupSize & (subgroup.subgroupSize - 1)) == 0);
-   TEST_CHECK(subgroup.subgroupSize == 1);
-   TEST_CHECK(subgroup.supportedStages ==
-              (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT |
-               VK_SHADER_STAGE_COMPUTE_BIT));
+   /* TeraScale 1 keeps the singleton model (size 1, all stages); Evergreen-
+    * class parts expose real 64-wide subgroups, lowered for compute only. */
+   TEST_CHECK(subgroup.subgroupSize == 1 || subgroup.subgroupSize == 64);
+   if (subgroup.subgroupSize == 1) {
+      TEST_CHECK(subgroup.supportedStages ==
+                 (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT |
+                  VK_SHADER_STAGE_COMPUTE_BIT));
+   } else {
+      TEST_CHECK(subgroup.supportedStages == VK_SHADER_STAGE_COMPUTE_BIT);
+   }
    TEST_CHECK(subgroup.supportedOperations ==
               (VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_ARITHMETIC_BIT |
                VK_SUBGROUP_FEATURE_BALLOT_BIT));

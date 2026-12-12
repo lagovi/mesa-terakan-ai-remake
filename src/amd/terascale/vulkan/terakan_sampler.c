@@ -84,9 +84,9 @@ terakan_CreateSampler(VkDevice const deviceHandle, VkSamplerCreateInfo const * c
                   terakan_sampler_translate_border_color(pCreateInfo->borderColor)) |
                S_03C000_DEPTH_COMPARE_FUNCTION(
                   pCreateInfo->compareEnable ? (uint32_t)pCreateInfo->compareOp : 0) |
-               S_03C000_FORCE_UNNORMALIZED(
-                  pCreateInfo->unnormalizedCoordinates &&
-                  terakan_device_physical_device(device)->chip_info.is_r9xx),
+                /* FORCE_UNNORMALIZED is undocumented on R8xx but supported there (tested on
+                 * Cypress and Turks upstream), not only on R9xx. */
+                S_03C000_FORCE_UNNORMALIZED(pCreateInfo->unnormalizedCoordinates),
             S_03C004_MIN_LOD(terakan_sampler_translate_min_max_lod(pCreateInfo->minLod)) |
                S_03C004_MAX_LOD(terakan_sampler_translate_min_max_lod(pCreateInfo->maxLod)),
             S_03C008_LOD_BIAS(terakan_sampler_translate_mip_lod_bias(pCreateInfo->mipLodBias)) |

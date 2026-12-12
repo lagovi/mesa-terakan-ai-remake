@@ -256,21 +256,28 @@ terakan_CmdBindDescriptorSets(VkCommandBuffer const commandBuffer,
                   uint8_t const shader_sampler = range_shader_base + sampler_index;
                   sqk_set_functions->sampler(&command_writer->hw_config_sqk, shader_sampler,
                                              &sampler->sampler);
-                  /* R8xx samplers have no `FORCE_UNNORMALIZED`, so the shader divides the
-                   * coordinates by the texture size instead, and needs to be told which slots that
-                   * applies to. Immutable samplers are decided at compilation and are not in the
-                   * mask, but they are also written through this loop, so the bit is maintained for
-                   * every slot regardless -- a shader simply does not read the ones it resolved
-                   * statically.
-                   */
-                  assert(shader_sampler < 32);
-                  uint32_t * const unnormalized_mask =
-                     &command_writer->push_constants_state.driver_constants
-                         .sampler_unnormalized[shader_stage];
-                  uint32_t const unnormalized_bit = BITFIELD_BIT(shader_sampler);
-                  uint32_t const unnormalized_mask_new =
-                     sampler->unnormalized_coordinates ? (*unnormalized_mask | unnormalized_bit)
-                                                       : (*unnormalized_mask & ~unnormalized_bit);
+                   /* When the sampler sets `FORCE_UNNORMALIZED` (every Evergreen-class
+                    * sampler since the R8xx support discovery), the hardware interprets the
+                    * coordinates itself and the shader must not divide them again. The mask
+                    * below only remains for TeraScale 1 samplers, whose descriptor format has
+                    * no such bit. Immutable samplers are decided at compilation and are not in
+                    * the mask, but they are also written through this loop, so the bit is
+                    * maintained for every slot regardless -- a shader simply does not read the
+                    * ones it resolved statically.
+                    */
+                   assert(shader_sampler < 32);
+                   uint32_t * const unnormalized_mask =
+                      &command_writer->push_constants_state.driver_constants
+                          .sampler_unnormalized[shader_stage];
+                   uint32_t const unnormalized_bit = BITFIELD_BIT(shader_sampler);
+                   bool const hw_force_unnormalized =
+                      !terakan_gfx_command_writer_physical_device(command_writer)
+                         ->chip_info.is_terascale_1 &&
+                      G_03C000_FORCE_UNNORMALIZED(sampler->sampler.sampler[0]);
+                   uint32_t const unnormalized_mask_new =
+                      sampler->unnormalized_coordinates && !hw_force_unnormalized
+                         ? (*unnormalized_mask | unnormalized_bit)
+                         : (*unnormalized_mask & ~unnormalized_bit);
                   if (unnormalized_mask_new != *unnormalized_mask) {
                      *unnormalized_mask = unnormalized_mask_new;
                      command_writer->push_constants_state.driver_constants_modified |=

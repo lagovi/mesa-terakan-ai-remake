@@ -244,7 +244,6 @@ terakan_vk_pipeline_compute_create(struct terakan_device * const device,
    pipeline->block_size_[0] = nir->info.workgroup_size[0];
    pipeline->block_size_[1] = nir->info.workgroup_size[1];
    pipeline->block_size_[2] = nir->info.workgroup_size[2];
-   pipeline->lds_dwords_ = nir->info.shared_size / 4;
 
    terakan_shader_lower_and_optimize_post_link(
       nir, pipeline_layout, &shader->sqk_usage, shader->uavs_for_mutable_resources_needed,
@@ -252,6 +251,9 @@ terakan_vk_pipeline_compute_create(struct terakan_device * const device,
 
    union r600_shader_key shader_key = {};
    VkResult result = terakan_shader_impl_compile(shader, device, &shader_key, nir, allocator);
+   /* Read after compilation: SFN-stage passes (ballot lowering) may grow the
+    * shared memory requirement beyond the SPIR-V-declared variables. */
+   pipeline->lds_dwords_ = nir->info.shared_size / 4;
    ralloc_free(nir);
    if (result != VK_SUCCESS) {
       terakan_vk_pipeline_compute_destroy(&device->vk, &pipeline->vk, allocator);

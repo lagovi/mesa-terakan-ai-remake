@@ -103,15 +103,65 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
    /* Terakan doesn't run Gallium's r600_finalize_nir_common. Apply the
     * backend-mandatory lowerings that SFN relies on explicitly.
     */
-   static nir_lower_subgroups_options const subgroup_options = {
-      .subgroup_size = 1,
-      .ballot_bit_size = 32,
+   /* Evergreen-class hardware runs 64-thread wavefronts, so expose real 64-wide
+    * subgroups lowered through shared memory by the generic pass. TeraScale 1
+    * keeps the singleton lowering (workgroup/wavefront there is not exposed as
+    * subgroups yet). */
+   uint8_t const hw_subgroup_size = chip_info.is_terascale_1 ? 1 : 64;
+   nir_lower_subgroups_options subgroup_options = {
+      .subgroup_size = hw_subgroup_size,
+      .ballot_bit_size = hw_subgroup_size == 1 ? (uint8_t)32 : (uint8_t)64,
       .ballot_components = 1,
    };
-   NIR_PASS(_, nir, terakan_nir_lower_subgroups);
+   if (hw_subgroup_size == 1) {
+      NIR_PASS(_, nir, terakan_nir_lower_subgroups);
+   } else {
+      subgroup_options.lower_to_scalar = true;
+      subgroup_options.lower_vote_trivial = true;
+      subgroup_options.lower_vote_feq = true;
+      subgroup_options.lower_vote_ieq = true;
+      subgroup_options.lower_vote_bool_eq = true;
+      subgroup_options.lower_first_invocation_to_ballot = true;
+      subgroup_options.lower_read_first_invocation = true;
+      subgroup_options.lower_subgroup_masks = true;
+      /* Shuffle family is lowered by our own shared-memory pass below: the
+       * generic implementations hang the GPU in SFN (verified by isolation:
+       * ballot-only passes, absolute shuffle alone locks up). */
+      subgroup_options.lower_quad = true;
+      subgroup_options.lower_quad_broadcast_dynamic = true;
+      subgroup_options.lower_quad_vote = true;
+      subgroup_options.lower_elect = true;
+      /* Not lower_read_invocation_to_cond: it emits the freedreno
+       * read_invocation_cond_ir3 intrinsic, which SFN does not implement.
+       * Plain read_invocation is lowered through shared memory instead. */
+      /* Not lower_rotate_to_shuffle either: rotate is lowered with the rest
+       * of the shuffle family by our shared-memory pass. */
+      subgroup_options.lower_inverse_ballot = true;
+      subgroup_options.lower_reduce = true;
+      subgroup_options.lower_boolean_reduce = true;
+      subgroup_options.lower_boolean_shuffle = true;
+      if (nir->info.stage == MESA_SHADER_COMPUTE) {
+         /* The generic pass (and SFN) cannot emit load_subgroup_invocation;
+          * lower it around the generic pass for fixed-size workgroups. Other
+          * stages keep the singleton lowering above. */
+         NIR_PASS(_, nir, terakan_nir_lower_subgroup_invocation_id, hw_subgroup_size);
+         NIR_PASS(_, nir, nir_lower_subgroups, &subgroup_options);
+         NIR_PASS(_, nir, terakan_nir_lower_ballot, hw_subgroup_size);
+         NIR_PASS(_, nir, terakan_nir_lower_read_invocation, hw_subgroup_size);
+         NIR_PASS(_, nir, terakan_nir_lower_subgroup_invocation_id, hw_subgroup_size);
+      } else {
+         NIR_PASS(_, nir, terakan_nir_lower_subgroups);
+      }
+   }
    NIR_PASS(_, nir, nir_opt_uniform_subgroup, &subgroup_options);
    NIR_PASS(_, nir, r600_nir_lower_pack_unpack_2x16);
    NIR_PASS(_, nir, r600_lower_shared_io);
+
+   if (unlikely(getenv("TERAKAN_DUMP_NIR_BEFORE_SFN") != nullptr)) {
+      fprintf(stderr, "===== NIR before SFN (stage %d) =====\n", nir->info.stage);
+      nir_print_shader(nir, stderr);
+      fprintf(stderr, "===== end NIR before SFN =====\n");
+   }
 
    /* The backend gives every store_output to a position slot its own export, so the components of
     * one slot have to arrive in one store. In the Gallium path nir_opt_combine_stores runs on

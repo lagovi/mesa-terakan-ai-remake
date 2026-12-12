@@ -109,6 +109,24 @@ bool terakan_nir_lower_sin_cos(nir_shader * shader);
  */
 bool terakan_nir_lower_subgroups(nir_shader * shader);
 
+/* Lower the subgroup invocation/id/size loads that the generic
+ * nir_lower_subgroups pass leaves behind (and that SFN does not implement) to
+ * compositions of the compute local invocation id, for fixed-size workgroups.
+ * The subgroup size is supplied by the caller.
+ */
+bool terakan_nir_lower_subgroup_invocation_id(nir_shader * shader, uint8_t subgroup_size);
+
+/* Lower ballot through shared memory (SFN has no ballot instruction), for
+ * fixed-size compute workgroups. Run after nir_lower_subgroups and before
+ * terakan_nir_lower_subgroup_invocation_id.
+ */
+bool terakan_nir_lower_ballot(nir_shader * shader, uint8_t subgroup_size);
+
+/* Lower read_invocation through shared memory (SFN has no cross-lane exchange
+ * either), for fixed-size compute workgroups. Run after nir_lower_subgroups.
+ */
+bool terakan_nir_lower_read_invocation(nir_shader * shader, uint8_t subgroup_size);
+
 #ifdef __cplusplus
 }
 #endif

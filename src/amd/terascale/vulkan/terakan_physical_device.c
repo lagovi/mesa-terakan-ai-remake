@@ -1132,10 +1132,17 @@ terakan_physical_device_get_capabilities(
 
    properties_out->pointClippingBehavior = VK_POINT_CLIPPING_BEHAVIOR_ALL_CLIP_PLANES;
 
-   /* SubgroupProperties. */
-   properties_out->subgroupSize = 1;
+   /* SubgroupProperties. Evergreen-class parts execute 64-thread wavefronts; the
+    * generic shared-memory subgroup lowering uses that as the subgroup size.
+    * TeraScale 1 keeps the singleton lowering for now. */
+   properties_out->subgroupSize = chip_info->is_terascale_1 ? 1 : 64;
+   /* Real subgroups are only lowered for compute on Evergreen-class parts;
+    * other stages keep the singleton model, so do not advertise them there. */
    properties_out->subgroupSupportedStages =
-      VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
+      chip_info->is_terascale_1
+         ? (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT |
+            VK_SHADER_STAGE_COMPUTE_BIT)
+         : VK_SHADER_STAGE_COMPUTE_BIT;
    properties_out->subgroupSupportedOperations =
       VK_SUBGROUP_FEATURE_BASIC_BIT | VK_SUBGROUP_FEATURE_ARITHMETIC_BIT |
       VK_SUBGROUP_FEATURE_BALLOT_BIT;

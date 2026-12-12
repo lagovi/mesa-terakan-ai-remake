@@ -353,14 +353,19 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
             break;
          }
       }
+      /* Coverage-to-mask also requires the full DB export format. (Port of Triang3l 73375b57.) */
       db_shader_control |= S_02880C_DB_SOURCE_FORMAT(
-         db_shader_control & S_02880C_MASK_EXPORT_ENABLE(1)
-            ? (db_shader_control & S_02880C_Z_EXPORT_ENABLE(1) ? V_02880C_EXPORT_DB_FULL
-                                                               : V_02880C_EXPORT_DB_FOUR16)
+         db_shader_control & (S_02880C_COVERAGE_TO_MASK_ENABLE(1) | S_02880C_MASK_EXPORT_ENABLE(1))
+            ? (db_shader_control &
+                     (S_02880C_Z_EXPORT_ENABLE(1) | S_02880C_COVERAGE_TO_MASK_ENABLE(1))
+                  ? V_02880C_EXPORT_DB_FULL
+                  : V_02880C_EXPORT_DB_FOUR16)
             : V_02880C_EXPORT_DB_TWO);
       /* Dual export conflicts with any DB shader export, not only with full-format export.
        * (Port of Triang3l e26623d9.) */
-      db_shader_control |= S_02880C_DUAL_EXPORT_ENABLE(!db_shader_export_used);
+      db_shader_control |= S_02880C_DUAL_EXPORT_ENABLE(
+         !db_shader_export_used &&
+         G_02880C_DB_SOURCE_FORMAT(db_shader_control) != V_02880C_EXPORT_DB_FULL);
       /* See RadeonSI DB_SHADER_CONTROL setup for more details about the possible Z order and
        * EXEC_ON_* cases.
        * Not using ReZ currently due to unknown performance impact.
@@ -382,6 +387,7 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
 
       bool export_z = (db_shader_control &
                        ~(uint32_t)(C_02880C_Z_EXPORT_ENABLE & C_02880C_STENCIL_EXPORT_ENABLE &
+                                   C_02880C_COVERAGE_TO_MASK_ENABLE &
                                    C_02880C_MASK_EXPORT_ENABLE)) != 0;
       /* Something must be exported, either at least one color or at least the DB export.
        * Explicitly ensuring that is not necessary in this code due to the + 1.

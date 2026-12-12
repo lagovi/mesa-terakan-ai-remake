@@ -702,7 +702,6 @@ terakan_hw_config_draw_set_vgt_multi_prim_ib_reset_en(struct terakan_hw_config_d
 
 /* The passed `vgt_dma_index_type` may be ignored if the implementation determines that indices
  * aren't going to be read from this buffer.
- * #MemoryIntegrity is handled internally.
  */
 void terakan_hw_config_draw_set_vgt_dma_index_buffer(
    struct terakan_hw_config_draw * config,

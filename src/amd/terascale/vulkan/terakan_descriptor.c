@@ -201,11 +201,14 @@ terakan_descriptor_create_for_storage_buffer(
          [0] = (uint32_t)va,
          [1] = (uint32_t)(range_aligned - 1),
          [2] = S_030008_BASE_ADDRESS_HI(va >> 32) | S_030008_STRIDE(1),
-         [3] = S_03000C_DST_SEL_X(TERASCALE_SWIZZLE_X) | S_03000C_DST_SEL_Y(TERASCALE_SWIZZLE_Y) |
-               S_03000C_DST_SEL_Z(TERASCALE_SWIZZLE_Z) | S_03000C_DST_SEL_W(TERASCALE_SWIZZLE_W),
-         [4] = (uint32_t)range_aligned,
-         [7] = S_03001C_TYPE(V_03001C_SQ_TEX_VTX_VALID_BUFFER),
-         [TERAKAN_RESOURCE_BUFFER_PRIORITY_WORD] = TERAKAN_BO_PRIORITY_SHADER_READ_BUFFER,
+          /* TODO: set UNCACHED based on whether the shader will actually write to this buffer.
+           * (Port of Triang3l b231037d, which sets it unconditionally.) */
+          [3] = S_03000C_UNCACHED(true) | S_03000C_DST_SEL_X(TERASCALE_SWIZZLE_X) |
+                S_03000C_DST_SEL_Y(TERASCALE_SWIZZLE_Y) | S_03000C_DST_SEL_Z(TERASCALE_SWIZZLE_Z) |
+                S_03000C_DST_SEL_W(TERASCALE_SWIZZLE_W),
+          [4] = (uint32_t)range_aligned,
+          [7] = S_03001C_TYPE(V_03001C_SQ_TEX_VTX_VALID_BUFFER),
+          [TERAKAN_RESOURCE_BUFFER_PRIORITY_WORD] = TERAKAN_BO_PRIORITY_SHADER_READ_BUFFER,
       }};
 
    terakan_color_descriptor_calculate_buffer_base_pitch_slice_view_dim(

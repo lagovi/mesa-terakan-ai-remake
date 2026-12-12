@@ -187,9 +187,14 @@ terakan_UpdateDescriptorSets(UNUSED VkDevice const device, uint32_t const descri
                descriptor_write->pTexelBufferView[descriptor_index]);
             if (buffer_view != NULL && G_03001C_TYPE(buffer_view->resource.resource[7]) ==
                                           V_03001C_SQ_TEX_VTX_VALID_BUFFER) {
-               dst_resource->bo = buffer_view->bo;
-               dst_resource->resource = buffer_view->resource;
-            } else {
+                dst_resource->bo = buffer_view->bo;
+                dst_resource->resource = buffer_view->resource;
+                if (descriptor_write->descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER) {
+                   /* TODO: set UNCACHED based on whether the shader will actually write to
+                    * this buffer. (Port of Triang3l b231037d.) */
+                   dst_resource->resource.resource[3] |= S_03000C_UNCACHED(1);
+                }
+             } else {
                dst_resource->bo = NULL;
             }
          }

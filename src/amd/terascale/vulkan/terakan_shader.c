@@ -638,6 +638,8 @@ terakan_shader_lower_and_optimize_post_link(
       NIR_PASS(lower_flrp_progress, nir, nir_lower_flrp, 16 | 32 | 64, false);
       if (lower_flrp_progress) {
          NIR_PASS(_, nir, nir_opt_constant_folding);
+         /* Clean up after folding (cf. Triang3l a2983992). */
+         NIR_PASS(_, nir, nir_opt_dce);
       }
       /* Nothing should rematerialize any flrps, so we only need to do this lowering once. */
       nir->info.flrp_lowered = true;

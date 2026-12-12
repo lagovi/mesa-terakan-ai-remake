@@ -571,7 +571,7 @@ terakan_vk_state_dynamic_apply_rs_rasterizer_discard_enable(
 {
    terakan_app_config_draw_set_pa_cl_clip_cntl_dx_rasterization_kill(
       &command_writer->app_config_draw,
-      !command_writer->base.command_buffer->vk.dynamic_graphics_state.rs.rasterizer_discard_enable);
+      command_writer->base.command_buffer->vk.dynamic_graphics_state.rs.rasterizer_discard_enable);
 }
 
 static void
@@ -580,7 +580,7 @@ terakan_vk_state_dynamic_apply_rs_depth_clamp_enable(
 {
    terakan_app_config_draw_set_pa_cl_clip_cntl_z_clamp_enable(
       &command_writer->app_config_draw,
-      !command_writer->base.command_buffer->vk.dynamic_graphics_state.rs.depth_clamp_enable);
+      command_writer->base.command_buffer->vk.dynamic_graphics_state.rs.depth_clamp_enable);
 }
 
 static void

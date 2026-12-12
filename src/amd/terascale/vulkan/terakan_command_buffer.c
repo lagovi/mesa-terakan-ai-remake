@@ -639,13 +639,19 @@ terakan_gfx_command_writer_emit_hw_config(
           * the preceding graphics IB have neither validated descriptors nor BO references in this
           * submission, and DRM Radeon rejects the command stream.
           */
-         if (!command_writer->hw_config_draw_initialized_in_indirect_buffer) {
-            command_writer->hw_config_draw_initialized_in_indirect_buffer = true;
-            terakan_hw_config_draw_set_all_modified(&command_writer->hw_config_draw);
-            terakan_hw_config_draw_emit_constant(command_writer);
-         }
+          if (!command_writer->hw_config_draw_initialized_in_indirect_buffer) {
+             command_writer->hw_config_draw_initialized_in_indirect_buffer = true;
+             terakan_hw_config_draw_set_all_modified(&command_writer->hw_config_draw);
+             /* Do not emit the draw constant baseline here: this array also zeroes
+              * SQ_LDS_ALLOC (R_0288E8), which the compute configuration emitted just above
+              * programs for CS. Replaying it in a compute IB leaves CS LDS allocation at 0 and
+              * breaks the first dispatch after GPU idle (only the first workgroup runs);
+              * upstream Terakan does not emit the draw baseline in compute IBs either. The
+              * modified-entry emission below still provides the BO references DRM Radeon
+              * requires, and a later draw IB emits the baseline itself. */
+          }
 
-         if (!command_writer->hw_config_sqk_initialized_in_indirect_buffer) {
+          if (!command_writer->hw_config_sqk_initialized_in_indirect_buffer) {
             command_writer->hw_config_sqk_initialized_in_indirect_buffer = true;
             terakan_hw_config_sqk_begin_emitting_first_draw_dispatch_in_indirect_buffer(
                command_writer);

@@ -1679,7 +1679,11 @@ AluInstr::from_nir(nir_alu_instr *alu, Shader& shader)
    case nir_op_b32csel:
       return emit_alu_op3(*alu, op3_cnde_int, shader, {0, 2, 1});
    case nir_op_icsel_eqz:
-      return emit_alu_op3(*alu, op3_cnde_int, shader, {0, 2, 1});
+      /* CNDE_INT selects its first source operand when the condition source is zero
+       * (AF_CC_E), i.e. (src0 == 0) ? src1 : src2 in instruction operand order. NIR
+       * icsel_eqz is (src[0] == 0) ? src[1] : src[2], so the identity shuffle is correct
+       * here, unlike b32csel above whose condition is nonzero-true. */
+      return emit_alu_op3(*alu, op3_cnde_int, shader, {0, 1, 2});
 
    case nir_op_fabs:
       return emit_alu_op1(*alu, op1_mov, shader, mod_src0_abs);

@@ -1137,12 +1137,24 @@ terakan_GetImageSubresourceLayout(UNUSED VkDevice const device, VkImage const im
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL
-terakan_BindImageMemory2(UNUSED VkDevice const device, uint32_t const bindInfoCount,
+terakan_BindImageMemory2(VkDevice const device, uint32_t const bindInfoCount,
                          VkBindImageMemoryInfo const * const pBindInfos)
 {
    for (uint32_t bind_info_index = 0; bind_info_index < bindInfoCount; ++bind_info_index) {
       VkBindImageMemoryInfo const * const bind_info = &pBindInfos[bind_info_index];
       struct terakan_image * const image = terakan_image_from_handle(bind_info->image);
+      struct terakan_device_memory const * const memory =
+         terakan_device_memory_from_handle(bind_info->memory);
+      /* Analogous to the buffer binding validation: reject a binding that does not fit. */
+      uint64_t const image_size = (uint64_t)image->surface.size_bytes_shr8 << 8;
+      if (unlikely(bind_info->memoryOffset > memory->vk.size ||
+                   memory->vk.size - bind_info->memoryOffset < image_size)) {
+         return vk_errorf(
+            terakan_device_from_handle(device), VK_ERROR_VALIDATION_FAILED_EXT,
+            "Device memory allocation with a size of %" PRIu64 " bytes is too small to bind an "
+            "image with a size of %" PRIu64 " bytes at an offset of %" PRIu64 " bytes to it",
+            memory->vk.size, image_size, bind_info->memoryOffset);
+      }
       image->bo = terakan_device_memory_from_handle(bind_info->memory)->bo;
       image->va = image->bo->va + bind_info->memoryOffset;
       if (unlikely(getenv("TERAKAN_DEBUG_IMAGE_BIND") != NULL)) {

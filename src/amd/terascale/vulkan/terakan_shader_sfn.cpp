@@ -334,16 +334,20 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
                                            : (nir->info.fs.depth_layout == FRAG_DEPTH_LAYOUT_LESS
                                                  ? V_02880C_EXPORT_LESS_THAN_Z
                                                  : V_02880C_EXPORT_ANY_Z));
+      bool db_shader_export_used = false;
       for (unsigned output_index = 0; output_index < shader->shader.noutput; ++output_index) {
          switch (shader->shader.output[output_index].frag_result) {
          case FRAG_RESULT_DEPTH:
             db_shader_control |= S_02880C_Z_EXPORT_ENABLE(1);
+            db_shader_export_used = true;
             break;
          case FRAG_RESULT_STENCIL:
             db_shader_control |= S_02880C_STENCIL_EXPORT_ENABLE(1);
+            db_shader_export_used = true;
             break;
          case FRAG_RESULT_SAMPLE_MASK:
             db_shader_control |= S_02880C_MASK_EXPORT_ENABLE(1);
+            db_shader_export_used = true;
             break;
          default:
             break;
@@ -354,8 +358,9 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
             ? (db_shader_control & S_02880C_Z_EXPORT_ENABLE(1) ? V_02880C_EXPORT_DB_FULL
                                                                : V_02880C_EXPORT_DB_FOUR16)
             : V_02880C_EXPORT_DB_TWO);
-      db_shader_control |= S_02880C_DUAL_EXPORT_ENABLE(
-         G_02880C_DB_SOURCE_FORMAT(db_shader_control) != V_02880C_EXPORT_DB_FULL);
+      /* Dual export conflicts with any DB shader export, not only with full-format export.
+       * (Port of Triang3l e26623d9.) */
+      db_shader_control |= S_02880C_DUAL_EXPORT_ENABLE(!db_shader_export_used);
       /* See RadeonSI DB_SHADER_CONTROL setup for more details about the possible Z order and
        * EXEC_ON_* cases.
        * Not using ReZ currently due to unknown performance impact.

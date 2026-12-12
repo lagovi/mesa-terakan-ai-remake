@@ -10,6 +10,7 @@
 #include "terakan_descriptor_set_layout.h"
 #include "terakan_device.h"
 #include "terakan_entrypoints.h"
+#include "terakan_limits.h"
 #include "terakan_physical_device.h"
 #include "terakan_pipeline_layout.h"
 #include "terakan_shader.h"
@@ -239,6 +240,31 @@ terakan_vk_pipeline_compute_create(struct terakan_device * const device,
    if (nir == NULL) {
       terakan_vk_pipeline_compute_destroy(&device->vk, &pipeline->vk, allocator);
       return vk_error(device, VK_ERROR_OUT_OF_HOST_MEMORY);
+   }
+
+   /* Safety clamp: a workgroup larger than the hardware limit makes the
+    * GPU lock up instead of failing cleanly (proven with ncnn autotune
+    * candidates). Halve the largest dimension until the total fits the
+    * advertised limit; execution of such an (invalid) shader degrades
+    * to partial coverage instead of hanging the device. The shader
+    * reads its workgroup size from the info buffer, which is filled
+    * from block_size_ below, so editing info here stays consistent. */
+   {
+      uint64_t total = (uint64_t)nir->info.workgroup_size[0] *
+                       nir->info.workgroup_size[1] * nir->info.workgroup_size[2];
+      while (total > TERAKAN_LIMITS_HW_COMPUTE_GROUP_SIZE) {
+         unsigned largest = 0;
+         for (unsigned i = 1; i < 3; i++) {
+            if (nir->info.workgroup_size[i] > nir->info.workgroup_size[largest])
+               largest = i;
+         }
+         if (nir->info.workgroup_size[largest] <= 1)
+            break;
+         nir->info.workgroup_size[largest] =
+            (nir->info.workgroup_size[largest] + 1) / 2;
+         total = (uint64_t)nir->info.workgroup_size[0] *
+                 nir->info.workgroup_size[1] * nir->info.workgroup_size[2];
+      }
    }
 
    pipeline->block_size_[0] = nir->info.workgroup_size[0];

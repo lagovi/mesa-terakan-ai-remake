@@ -476,7 +476,8 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
       shader->static_state.stage.ps.spi_ps_in_control[1] = 0;
       if (face_and_sample_mask_gpr != UINT32_MAX) {
          shader->static_state.stage.ps.spi_ps_in_control[1] |=
-            S_0286D0_FRONT_FACE_ENA(1) | S_0286D0_FRONT_FACE_ADDR(face_and_sample_mask_gpr);
+            S_0286D0_FRONT_FACE_ENA(1) | S_0286D0_FRONT_FACE_ALL_BITS(1) |
+            S_0286D0_FRONT_FACE_ADDR(face_and_sample_mask_gpr);
       }
       if (sample_id_gpr != UINT32_MAX) {
          shader->static_state.stage.ps.spi_ps_in_control[1] |=

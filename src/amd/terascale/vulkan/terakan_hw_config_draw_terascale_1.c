@@ -93,7 +93,8 @@ terakan_hw_config_draw_terascale_1_spi_ps_encode(
          have_front_face = true;
          front_face_gpr = input->gpr;
          spi_out->in_control_1 |=
-            S_0286D0_FRONT_FACE_ENA(1) | S_0286D0_FRONT_FACE_ADDR(input->gpr);
+            S_0286D0_FRONT_FACE_ENA(1) | S_0286D0_FRONT_FACE_ALL_BITS(1) |
+            S_0286D0_FRONT_FACE_ADDR(input->gpr);
       }
       if (input->sample_id) {
          have_sample_id = true;

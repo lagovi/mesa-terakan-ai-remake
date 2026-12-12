@@ -67,10 +67,14 @@ FragmentShader::load_input(nir_intrinsic_instr *intr)
    }
 
    if (location == VARYING_SLOT_FACE) {
-      auto ir = new AluInstr(op2_setgt_dx10,
+      /* With FRONT_FACE_ALL_BITS set, SPI writes ~0 for front-facing and 0 otherwise,
+       * matching the NIR boolean representation directly (cf. Triang3l 2aa7a023). */
+      static_assert(NIR_FALSE == 0u && static_cast<uint32_t>(NIR_TRUE) == UINT32_C(0xFFFFFFFF),
+                    "Assuming that the front face value provided by SPI with "
+                    "FRONT_FACE_ALL_BITS can be used directly as a 32-bit NIR boolean");
+      auto ir = new AluInstr(op1_mov,
                              vf.dest(intr->def, 0, pin_none),
                              m_face_input,
-                             vf.inline_const(ALU_SRC_0, 0),
                              AluInstr::last_write);
       emit_instruction(ir);
       return true;

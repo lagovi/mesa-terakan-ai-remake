@@ -260,13 +260,81 @@ r600_nir_lower_cube_to_2darray_impl(nir_builder *b, nir_instr *instr, void *_opt
    }
 
    if (tex->op == nir_texop_txd) {
-      int ddx_idx = nir_tex_instr_src_index(tex, nir_tex_src_ddx);
-      nir_src_rewrite(&tex->src[ddx_idx].src,
-                      nir_fmul_imm(b, tex->src[ddx_idx].src.ssa, 0.5));
+      /* Transform the 3D partial derivatives into derivatives of the 2D coordinates above,
+       * following the "Cube Map Derivative Transformation" of the Vulkan specification:
+       *    dUV = (AxisMajorX2 * d' - TC' * DerivativeMajorX2) / (AxisMajorX2 * AxisMajorX2)
+       * where d' and TC' are the minor-axis components mirrored per face, AxisMajorX2 is
+       * abs(cube.z) from cube_amd, and DerivativeMajorX2 is the major-axis derivative
+       * negated towards the major axis sign. (Adapted from Triang3l 0f19c23b, which fixed
+       * and cleaned up the transformation first implemented in ec8084ff.)
+       */
+      nir_def *cube_ma2 = nir_channel(b, cubed, 2);
+      nir_def *cube_face = nir_channel(b, cubed, 3);
+      nir_def *cube_ma2_abs = nir_fabs(b, cube_ma2);
+      nir_def *cube_ma2_abs_rcp = nir_frcp(b, cube_ma2_abs);
 
-      int ddy_idx = nir_tex_instr_src_index(tex, nir_tex_src_ddy);
-      nir_src_rewrite(&tex->src[ddy_idx].src,
-                      nir_fmul_imm(b, tex->src[ddy_idx].src.ssa, 0.5));
+      nir_def *cube_d[2];
+      for (unsigned screen_axis = 0; screen_axis < 2; ++screen_axis) {
+         int d_idx = nir_tex_instr_src_index(
+            tex, screen_axis == 0 ? nir_tex_src_ddx : nir_tex_src_ddy);
+         assert(d_idx >= 0);
+         cube_d[screen_axis] = tex->src[d_idx].src.ssa;
+      }
+
+      nir_def *cube_dxyz[3];
+      for (unsigned cube_axis = 0; cube_axis < 3; ++cube_axis) {
+         cube_dxyz[cube_axis] = nir_vec2(b, nir_channel(b, cube_d[0], cube_axis),
+                                         nir_channel(b, cube_d[1], cube_axis));
+      }
+
+      /* Minor-axis derivative selections per face:
+       *    Major axis Z: s = z >= 0 ? +x : -x, t = -y
+       *    Major axis Y: s = +x, t = y >= 0 ? +z : -z
+       *    Major axis X: s = x >= 0 ? -z : +z, t = -y
+       */
+      nir_def *cube_face_minus_2p5 = nir_fadd_imm(b, cube_face, -2.5);
+      nir_def *cube_ds_for_ma_z =
+         nir_fcsel_ge(b, cube_ma2, cube_dxyz[0], nir_fneg(b, cube_dxyz[0]));
+      nir_def *cube_dt_for_ma_y_and_neg_ds_for_ma_x =
+         nir_fcsel_ge(b, cube_ma2, cube_dxyz[2], nir_fneg(b, cube_dxyz[2]));
+
+      nir_def *cube_ma_is_y =
+         nir_flt(b, nir_fabs(b, cube_face_minus_2p5), nir_imm_float(b, 1.0f));
+      nir_def *cube_ds_for_ma_zx =
+         nir_fcsel_gt(b, cube_face_minus_2p5, cube_ds_for_ma_z,
+                      nir_fneg(b, cube_dt_for_ma_y_and_neg_ds_for_ma_x));
+      nir_def *cube_dma_for_ma_zx =
+         nir_fcsel_gt(b, cube_face_minus_2p5, cube_dxyz[2], cube_dxyz[0]);
+
+      nir_def *cube_ds = nir_bcsel(b, cube_ma_is_y, cube_dxyz[0], cube_ds_for_ma_zx);
+      nir_def *cube_dt = nir_bcsel(b, cube_ma_is_y, cube_dt_for_ma_y_and_neg_ds_for_ma_x,
+                                   nir_fneg(b, cube_dxyz[1]));
+      nir_def *cube_dma = nir_bcsel(b, cube_ma_is_y, cube_dxyz[1], cube_dma_for_ma_zx);
+
+      /* Multiplication by 2 can be done via the hardware ALU instruction output modifier. */
+      nir_def *cube_dma2_towards_ma_sign = nir_fmul_imm(
+         b, nir_fcsel_ge(b, cube_ma2, cube_dma, nir_fneg(b, cube_dma)), 2.0);
+
+      static unsigned const swizzle_yxyx[4] = {1, 0, 1, 0};
+      static unsigned const swizzle_xxyy[4] = {0, 0, 1, 1};
+      nir_def *cube_ddh_ddv_2d = nir_fmul(
+         b,
+         nir_fmad(b, cube_ma2_abs,
+                  nir_vec4(b, nir_channel(b, cube_ds, 0), nir_channel(b, cube_dt, 0),
+                           nir_channel(b, cube_ds, 1), nir_channel(b, cube_dt, 1)),
+                  nir_fmul(b, nir_fneg(b, nir_swizzle(b, cubed, swizzle_yxyx, 4)),
+                           nir_swizzle(b, cube_dma2_towards_ma_sign, swizzle_xxyy, 4))),
+         nir_fmul(b, cube_ma2_abs_rcp, cube_ma2_abs_rcp));
+
+      nir_def *cube_zero = nir_imm_zero(b, 1, 32);
+      for (unsigned screen_axis = 0; screen_axis < 2; ++screen_axis) {
+         int d_idx = nir_tex_instr_src_index(
+            tex, screen_axis == 0 ? nir_tex_src_ddx : nir_tex_src_ddy);
+         nir_src_rewrite(&tex->src[d_idx].src,
+                         nir_vec3(b, nir_channel(b, cube_ddh_ddv_2d, 2u * screen_axis),
+                                  nir_channel(b, cube_ddh_ddv_2d, 2u * screen_axis + 1u),
+                                  cube_zero));
+      }
    }
 
    auto new_coord = nir_vec3(b, nir_channel(b, xy, 0), nir_channel(b, xy, 1), z);

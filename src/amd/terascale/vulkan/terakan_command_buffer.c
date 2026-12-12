@@ -426,7 +426,7 @@ terakan_command_buffer_destroy(struct vk_command_buffer * const command_buffer_b
 
 static VkResult
 terakan_command_buffer_create(struct vk_command_pool * const command_pool,
-                              UNUSED VkCommandBufferLevel level,
+                              VkCommandBufferLevel const level,
                               struct vk_command_buffer ** const command_buffer_out)
 {
    VkResult result;
@@ -438,8 +438,12 @@ terakan_command_buffer_create(struct vk_command_pool * const command_pool,
       return vk_error(command_pool->base.device, VK_ERROR_OUT_OF_HOST_MEMORY);
    }
 
-   result =
-      vk_command_buffer_init(command_pool, &command_buffer->vk, &terakan_command_buffer_ops, 0);
+   /* Pass the level through instead of always creating primary command buffers (cf.
+    * Triang3l ee8cb55d, whose newer runtime additionally toggles cmd-queue allocation).
+    * Secondary execution itself is not implemented yet: there is no vkCmdExecuteCommands
+    * merging secondary indirect buffers into the primary one. */
+   result = vk_command_buffer_init(command_pool, &command_buffer->vk,
+                                   &terakan_command_buffer_ops, level);
    if (result != VK_SUCCESS) {
       vk_free(&command_pool->alloc, command_buffer);
       return result;

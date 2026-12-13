@@ -94,7 +94,9 @@ terakan_vk_pipeline_compute_cmd_bind(struct vk_command_buffer * const command_bu
    terakan_app_config_compute_bind_shader(
       command_writer, &pipeline->shader, pipeline->block_size_[0], pipeline->block_size_[1],
       pipeline->block_size_[2], pipeline->lds_dwords_, pipeline->num_waves_,
-      pipeline->cb_target_mask_, pipeline->diagnostic_skip_dispatch_);
+      pipeline->cb_target_mask_, pipeline->diagnostic_skip_dispatch_,
+      (uint32_t *)(void *)&pipeline->diagnostic_dispatch_count_,
+      pipeline->diagnostic_skip_occurrence_);
 }
 
 static void
@@ -165,6 +167,20 @@ terakan_vk_pipeline_compute_create(struct terakan_device * const device,
       skip_module_size_end != NULL && skip_module_size_end[0] == '\0' &&
       skip_module_size == module->size;
    pipeline->diagnostic_skip_dispatch_ = skip_by_blake3 || skip_by_module_size;
+   /* Occurrence skip: TERAKAN_DEBUG_SKIP_DISPATCH_OCCURRENCE=<blake3>:<N>
+    * skips only the Nth (0-based) dispatch of the matching pipeline. */
+   pipeline->diagnostic_skip_occurrence_ = -1;
+   {
+      char const *occ = getenv("TERAKAN_DEBUG_SKIP_DISPATCH_OCCURRENCE");
+      if (occ != NULL && strlen(occ) > BLAKE3_HEX_LEN) {
+         char occ_hash[BLAKE3_HEX_LEN];
+         memcpy(occ_hash, occ, BLAKE3_HEX_LEN - 1);
+         occ_hash[BLAKE3_HEX_LEN - 1] = '\0';
+         if (occ[BLAKE3_HEX_LEN - 1] == ':' &&
+             strcmp(occ_hash, module_blake3) == 0)
+            pipeline->diagnostic_skip_occurrence_ = atoi(occ + BLAKE3_HEX_LEN);
+      }
+   }
    if (pipeline->diagnostic_skip_dispatch_) {
       fprintf(stderr,
               "[TERAKAN_COMPUTE] diagnostic dispatch skip armed by %s for SPIR-V "

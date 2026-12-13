@@ -27,6 +27,10 @@ struct terakan_vk_pipeline_compute {
    uint32_t num_waves_;
    uint32_t cb_target_mask_;
    bool diagnostic_skip_dispatch_;
+   /* Diagnostic: skip only the Nth dispatch of this pipeline
+    * (TERAKAN_DEBUG_SKIP_DISPATCH_OCCURRENCE=blake3:N), -1 = disabled. */
+   int32_t diagnostic_skip_occurrence_;
+   uint32_t diagnostic_dispatch_count_;
 };
 
 uint32_t terakan_vk_pipeline_compute_cb_target_mask(

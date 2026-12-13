@@ -24,6 +24,8 @@ struct terakan_app_config_compute {
 
    bool diagnostic_skip_dispatch_;
    bool pending_;
+   uint32_t *diagnostic_dispatch_counter_;
+   int32_t diagnostic_skip_occurrence_;
 };
 
 struct terakan_gfx_command_writer;
@@ -37,7 +39,9 @@ void terakan_app_config_compute_bind_shader(struct terakan_gfx_command_writer * 
                                             uint32_t block_size_x, uint32_t block_size_y,
                                             uint32_t block_size_z, uint32_t lds_dwords,
                                             uint32_t num_waves, uint32_t cb_target_mask,
-                                            bool diagnostic_skip_dispatch);
+                                            bool diagnostic_skip_dispatch,
+                                            uint32_t *diagnostic_dispatch_counter,
+                                            int32_t diagnostic_skip_occurrence);
 
 void terakan_app_config_compute_apply_pending(struct terakan_gfx_command_writer * command_writer);
 

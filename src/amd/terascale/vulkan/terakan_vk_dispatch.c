@@ -89,6 +89,17 @@ terakan_vk_cmd_dispatch(VkCommandBuffer const commandBuffer, uint32_t const grou
               (void *)(uintptr_t)commandBuffer, groupCountX, groupCountY, groupCountZ, baseGroupX,
               baseGroupY, baseGroupZ);
    }
+   if (command_writer->app_config_compute.diagnostic_skip_occurrence_ >= 0 &&
+       command_writer->app_config_compute.diagnostic_dispatch_counter_ != NULL) {
+      uint32_t seen =
+         (*command_writer->app_config_compute.diagnostic_dispatch_counter_)++;
+      if ((int32_t)seen == command_writer->app_config_compute.diagnostic_skip_occurrence_) {
+         fprintf(stderr,
+                 "[TERAKAN_COMPUTE] dispatch occurrence %u skipped (diagnostic), groups=%u,%u,%u\n",
+                 seen, groupCountX, groupCountY, groupCountZ);
+         return;
+      }
+   }
    if (getenv("TERAKAN_DEBUG_SKIP_COMPUTE") != NULL ||
        command_writer->app_config_compute.diagnostic_skip_dispatch_) {
       if (getenv("TERAKAN_DEBUG_SKIP_COMPUTE_QUIET") == NULL) {

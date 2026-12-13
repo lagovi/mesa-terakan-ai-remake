@@ -30,6 +30,8 @@ terakan_app_config_compute_reset(struct terakan_app_config_compute * const confi
    config->cb_target_mask_ = 0;
    config->diagnostic_skip_dispatch_ = false;
    config->pending_ = false;
+   config->diagnostic_dispatch_counter_ = NULL;
+   config->diagnostic_skip_occurrence_ = -1;
 }
 
 void
@@ -78,7 +80,9 @@ terakan_app_config_compute_bind_shader(struct terakan_gfx_command_writer * const
                                        uint32_t const block_size_x, uint32_t const block_size_y,
                                        uint32_t const block_size_z, uint32_t const lds_dwords,
                                        uint32_t const num_waves, uint32_t const cb_target_mask,
-                                       bool const diagnostic_skip_dispatch)
+                                       bool const diagnostic_skip_dispatch,
+                                       uint32_t * const diagnostic_dispatch_counter,
+                                       int32_t const diagnostic_skip_occurrence)
 {
    struct terakan_app_config_compute * const config = &command_writer->app_config_compute;
 
@@ -90,6 +94,8 @@ terakan_app_config_compute_bind_shader(struct terakan_gfx_command_writer * const
    config->num_waves_ = num_waves;
    config->cb_target_mask_ = cb_target_mask;
    config->diagnostic_skip_dispatch_ = diagnostic_skip_dispatch;
+   config->diagnostic_dispatch_counter_ = diagnostic_dispatch_counter;
+   config->diagnostic_skip_occurrence_ = diagnostic_skip_occurrence;
    config->pending_ = true;
 
    terakan_app_config_compute_prepare_dispatch(command_writer);

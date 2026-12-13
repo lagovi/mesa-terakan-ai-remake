@@ -226,6 +226,9 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
    r600::Shader * const unscheduled_sfn_shader = r600::Shader::translate_from_nir(
       nir, &so_info, nullptr, *key, isa_chip_class, chip_info.chip_family, binding_layout);
    if (unscheduled_sfn_shader == nullptr) {
+      if (getenv("TERAKAN_DEBUG_COMPUTE") != nullptr)
+         fprintf(stderr, "[TERAKAN_COMPUTE] SFN translate failed name=%s\n",
+                 nir->info.name ? nir->info.name : "(null)");
       r600::release_pool();
       return vk_errorf(device, VK_ERROR_UNKNOWN, "Failed to translate the shader from NIR");
    }
@@ -236,6 +239,9 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
       delete unscheduled_sfn_shader;
    }
    if (sfn_shader == nullptr) {
+      if (getenv("TERAKAN_DEBUG_COMPUTE") != nullptr)
+         fprintf(stderr, "[TERAKAN_COMPUTE] SFN schedule failed name=%s\n",
+                 nir->info.name ? nir->info.name : "(null)");
       r600::release_pool();
       return vk_errorf(device, VK_ERROR_UNKNOWN, "Failed to schedule the shader");
    }

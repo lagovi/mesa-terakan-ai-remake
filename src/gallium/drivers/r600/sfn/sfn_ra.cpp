@@ -11,6 +11,10 @@
 
 #include <cassert>
 #include <queue>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
+#include <utility>
 
 namespace r600 {
 
@@ -70,6 +74,38 @@ operator<(const Group& lhs, const Group& rhs)
 }
 
 using GroupRegisters = std::priority_queue<Group>;
+
+
+
+/* Debug: sweep live ranges to estimate peak simultaneous registers per
+ * component, printed when coloring hits the g_registers_end limit.
+ * TERAKAN_DEBUG_RA_PEAK=1 enables. */
+static void
+print_peak_pressure(LiveRangeMap& lrm)
+{
+   if (getenv("TERAKAN_DEBUG_RA_PEAK") == nullptr)
+      return;
+   for (int comp = 0; comp < 4; ++comp) {
+      std::vector<std::pair<int, int>> events;
+      for (auto& r : lrm.component(comp)) {
+         if (r.m_start == -1 || r.m_end == -1)
+            continue;
+         events.emplace_back(r.m_start, 1);
+         events.emplace_back(r.m_end, -1);
+      }
+      std::sort(events.begin(), events.end(),
+                [](const auto& a, const auto& b) {
+                   return a.first != b.first ? a.first < b.first : a.second > b.second;
+                });
+      int cur = 0, peak = 0;
+      for (auto& e : events) {
+         cur += e.second;
+         peak = std::max(peak, cur);
+      }
+      fprintf(stderr, "[SFN-RA] peak live comp%d = %d (limit %d)\n", comp, peak,
+              g_registers_end);
+   }
+}
 
 static bool
 group_allocation(LiveRangeMap& lrm,
@@ -161,8 +197,10 @@ group_allocation(LiveRangeMap& lrm,
          break;
       }
 
-      if (color == g_registers_end)
+      if (color == g_registers_end) {
+         print_peak_pressure(lrm);
          return false;
+      }
    }
 
    return true;
@@ -203,8 +241,10 @@ scalar_allocation(LiveRangeMap& lrm, const Interference& interference)
             r.m_color = color;
             break;
          }
-         if (color == g_registers_end)
+         if (color == g_registers_end) {
+            print_peak_pressure(lrm);
             return false;
+         }
       }
    }
    return true;

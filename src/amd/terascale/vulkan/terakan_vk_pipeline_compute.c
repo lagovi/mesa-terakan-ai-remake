@@ -332,6 +332,21 @@ terakan_vk_pipeline_compute_create(struct terakan_device * const device,
 
    ralloc_free(nir);
    if (result != VK_SUCCESS) {
+      if (getenv("TERAKAN_DEBUG_COMPUTE") != NULL) {
+         fprintf(stderr, "[TERAKAN_COMPUTE] create FAILED result=%d blake3=%s spec:",
+                 (int)result, module_blake3);
+         VkSpecializationInfo const *spec = create_info->stage.pSpecializationInfo;
+         if (spec != NULL) {
+            for (uint32_t i = 0; i < spec->mapEntryCount; ++i) {
+               uint32_t v = 0;
+               if (spec->pMapEntries[i].size == sizeof(uint32_t))
+                  memcpy(&v, (const char *)spec->pData + spec->pMapEntries[i].offset,
+                         sizeof(uint32_t));
+               fprintf(stderr, " id%u=%u", spec->pMapEntries[i].constantID, v);
+            }
+         }
+         fprintf(stderr, "\n");
+      }
       terakan_vk_pipeline_compute_destroy(&device->vk, &pipeline->vk, allocator);
       return result;
    }

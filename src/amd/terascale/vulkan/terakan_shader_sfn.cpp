@@ -188,6 +188,26 @@ terakan_shader_impl_compile(terakan_shader_impl * const shader, terakan_device *
 
    r600_lower_and_optimize_nir(nir, key, gfx_level, &so_info);
 
+   if (unlikely(getenv("TERAKAN_DUMP_NIR_AFTER_R600") != nullptr)) {
+      fprintf(stderr, "===== NIR after r600 opt (stage %d) =====\n", nir->info.stage);
+      nir_print_shader(nir, stderr);
+      fprintf(stderr, "===== end NIR after r600 opt =====\n");
+   }
+
+   /* O17: coalesce consecutive scalar SSBO buffer loads into vector
+    * fetches (one VTX instruction instead of N). Enabled by default
+    * (TERAKAN_SSBO_COALESCE=0 disables) despite the Evergreen
+    * robustBufferAccess tradeoff documented in
+    * terakan_nir_coalesce_buffer_loads.c: merged fetches may read past
+    * the buffer end on out-of-bounds accesses, matching the driver's
+    * existing vertex-fetch behavior. */
+   {
+      const char *coalesce = getenv("TERAKAN_SSBO_COALESCE");
+      if (coalesce == nullptr || strcmp(coalesce, "0") != 0) {
+         NIR_PASS(_, nir, terakan_nir_coalesce_buffer_loads);
+      }
+   }
+
    if (unlikely(getenv("TERAKAN_DUMP_HANGOVER_VERTEX_NIR") != nullptr) && nir->info.name != nullptr &&
        (!strcmp(nir->info.name, "084bedbeef7924b534d4157927e0e4a8fc8e2749") ||
         !strcmp(nir->info.name, "57931c606823732885ad1cd6f6fbbcce8f02c0ce") ||

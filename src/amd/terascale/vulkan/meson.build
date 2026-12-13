@@ -89,6 +89,7 @@ libterakan_files = files(
   'nir/terakan_nir.h',
   'nir/terakan_nir_alu.c',
   'nir/terakan_nir_buffer.c',
+  'nir/terakan_nir_coalesce_buffer_loads.c',
   'nir/terakan_nir_compact_rtv_dsb_exports.c',
   'nir/terakan_nir_lower_bindings.c',
   'nir/terakan_nir_lower_subgroups.c',

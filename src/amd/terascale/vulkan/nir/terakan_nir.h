@@ -127,6 +127,14 @@ bool terakan_nir_lower_ballot(nir_shader * shader, uint8_t subgroup_size);
  */
 bool terakan_nir_lower_read_invocation(nir_shader * shader, uint8_t subgroup_size);
 
+/* O17 experiment: merge consecutive scalar 32-bit R32_UINT buffer resource
+ * loads with addresses stride 4 into one vector load. Runs on the lowered
+ * load_buffer_resource_r600 intrinsics, after bindings lowering and loop
+ * unrolling. Gated by TERAKAN_SSBO_COALESCE at the call site (robustness
+ * tradeoff on Evergreen, see the .c file).
+ */
+bool terakan_nir_coalesce_buffer_loads(nir_shader * shader);
+
 #ifdef __cplusplus
 }
 #endif

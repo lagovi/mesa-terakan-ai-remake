@@ -280,6 +280,56 @@ terakan_vk_pipeline_compute_create(struct terakan_device * const device,
    /* Read after compilation: SFN-stage passes (ballot lowering) may grow the
     * shared memory requirement beyond the SPIR-V-declared variables. */
    pipeline->lds_dwords_ = nir->info.shared_size / 4;
+
+   /* Occupancy budget for multi-wave barrier shaders: GROUP_BARRIER
+    * requires all waves of a workgroup to be resident on one SIMD at
+    * once. Calibrated on hardware: 4 waves x 27 GPRs works, 4 x 35
+    * deadlocks the GPU (FA-SDPA: 4 x 38). The per-SIMD register file
+    * holds 128 GPR slots per thread position, so reject pipelines
+    * whose programmed GPR count (bc.ngpr, the value SQ_PGM_RESOURCES
+    * will carry) times the wave count exceeds the file -- a clean
+    * creation error instead of a GPU lockup. Spin (GWS-style)
+    * barriers do not help here: spinning waves keep their slots, so
+    * non-resident waves never dispatch. */
+   if (result == VK_SUCCESS) {
+      uint32_t const block_size = pipeline->block_size_[0] * pipeline->block_size_[1] *
+                                  pipeline->block_size_[2];
+      uint32_t const waves = block_size / 64;
+      if (waves > 1 && shader->shader.bc.ngpr > 128 / waves) {
+         bool has_barrier = false;
+         nir_foreach_function(function, nir) {
+            if (!function->impl)
+               continue;
+            nir_foreach_block(blk, function->impl) {
+               nir_foreach_instr(instr, blk) {
+                  if (instr->type == nir_instr_type_intrinsic) {
+                     nir_intrinsic_instr const *const intrin =
+                        nir_instr_as_intrinsic(instr);
+                     if (intrin->intrinsic == nir_intrinsic_barrier &&
+                         nir_intrinsic_execution_scope(intrin) == SCOPE_WORKGROUP) {
+                        has_barrier = true;
+                        break;
+                     }
+                  }
+               }
+               if (has_barrier)
+                  break;
+            }
+            if (has_barrier)
+               break;
+         }
+         if (has_barrier) {
+            if (getenv("TERAKAN_DEBUG_COMPUTE") != NULL) {
+               fprintf(stderr,
+                       "[TERAKAN_COMPUTE] reject barrier shader: ngpr=%u waves=%u "
+                       "exceeds occupancy budget %u\n",
+                       shader->shader.bc.ngpr, waves, 128 / waves);
+            }
+            result = VK_ERROR_OUT_OF_HOST_MEMORY;
+         }
+      }
+   }
+
    ralloc_free(nir);
    if (result != VK_SUCCESS) {
       terakan_vk_pipeline_compute_destroy(&device->vk, &pipeline->vk, allocator);

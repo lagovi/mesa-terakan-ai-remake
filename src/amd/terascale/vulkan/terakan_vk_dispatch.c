@@ -89,6 +89,24 @@ terakan_vk_cmd_dispatch(VkCommandBuffer const commandBuffer, uint32_t const grou
               (void *)(uintptr_t)commandBuffer, groupCountX, groupCountY, groupCountZ, baseGroupX,
               baseGroupY, baseGroupZ);
    }
+   {
+      /* Diagnostic binary search: TERAKAN_DEBUG_SKIP_DISPATCH_FROM=N skips
+       * every dispatch with global index >= N (0-based, process-wide). */
+      static _Atomic uint64_t dispatch_index = 0;
+      static int64_t skip_from = -2;
+      if (skip_from == -2) {
+         char const *from = getenv("TERAKAN_DEBUG_SKIP_DISPATCH_FROM");
+         skip_from = from != NULL ? (int64_t)strtol(from, NULL, 10) : -1;
+      }
+      uint64_t idx = dispatch_index++;
+      if (skip_from >= 0 && idx >= (uint64_t)skip_from) {
+         if (idx == (uint64_t)skip_from)
+            fprintf(stderr,
+                    "[TERAKAN_COMPUTE] global dispatch skip-from armed at %lld\n",
+                    (long long)skip_from);
+         return;
+      }
+   }
    if (command_writer->app_config_compute.diagnostic_skip_occurrence_ >= 0 &&
        command_writer->app_config_compute.diagnostic_dispatch_counter_ != NULL) {
       uint32_t seen =

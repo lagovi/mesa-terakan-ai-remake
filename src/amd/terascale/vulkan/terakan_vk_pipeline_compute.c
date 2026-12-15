@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 uint32_t
 terakan_vk_pipeline_compute_cb_target_mask(struct terakan_shader_impl const * const shader)
@@ -436,8 +437,17 @@ terakan_CreateComputePipelines(VkDevice const deviceHandle, VkPipelineCache cons
 
    for (uint32_t i = 0; i < createInfoCount; ++i) {
       struct terakan_vk_pipeline_compute * pipeline = NULL;
+      struct timespec timing_start, timing_end;
+      clock_gettime(CLOCK_MONOTONIC, &timing_start);
       VkResult result =
          terakan_vk_pipeline_compute_create(device, &pCreateInfos[i], pAllocator, &pipeline);
+      clock_gettime(CLOCK_MONOTONIC, &timing_end);
+      if (getenv("TERAKAN_DEBUG_TIMING") != NULL) {
+         double const elapsed_ms = (double)(timing_end.tv_sec - timing_start.tv_sec) * 1000.0 +
+                                   (double)(timing_end.tv_nsec - timing_start.tv_nsec) / 1e6;
+         fprintf(stderr, "[TERAKAN_TIMING] create index=%u result=%d ms=%.3f\n", i, (int)result,
+                 elapsed_ms);
+      }
       if (result == VK_SUCCESS) {
          pPipelines[i] = vk_pipeline_to_handle(&pipeline->vk);
          continue;

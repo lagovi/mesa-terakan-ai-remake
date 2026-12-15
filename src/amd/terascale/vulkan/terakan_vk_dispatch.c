@@ -9,6 +9,7 @@
 #include "terakan_command_buffer.h"
 #include "terakan_entrypoints.h"
 #include "terakan_hw_config_shared.h"
+#include "terakan_hw_config_sqk.h"
 #include "terakan_push_constants.h"
 
 #include "amd/terascale/common/terascale_wddm.h"
@@ -89,6 +90,8 @@ terakan_vk_cmd_dispatch(VkCommandBuffer const commandBuffer, uint32_t const grou
               (void *)(uintptr_t)commandBuffer, groupCountX, groupCountY, groupCountZ, baseGroupX,
               baseGroupY, baseGroupZ);
    }
+   uint64_t capture_dispatch_idx = UINT64_MAX;
+   bool capture_in_range = false;
    {
       /* Diagnostic binary search: TERAKAN_DEBUG_SKIP_DISPATCH_FROM=N skips
        * every dispatch with global index >= N (0-based, process-wide). */
@@ -104,6 +107,64 @@ terakan_vk_cmd_dispatch(VkCommandBuffer const commandBuffer, uint32_t const grou
             (uint32_t const *)(void *)command_writer->push_constants_state.app_constants;
          fprintf(stderr, "[TERAKAN_PUSH] dispatch=%llu pc0=%u pc1=%u pc2=%u pc3=%u pc4=%u\n",
                  (unsigned long long)idx, pc[0], pc[1], pc[2], pc[3], pc[4]);
+      }
+      {
+         /* Extended in-situ capture: TERAKAN_DEBUG_DISPATCH_RANGE=lo:hi prints the
+          * first 32 app push words (including stale words beyond the current push
+          * extent) and every bound CS resource descriptor for dispatches in
+          * [lo, hi]. Runs before the skip-from check, so the culprit dispatch
+          * itself is captured even when it is skipped. */
+         static int64_t cap_lo = -2, cap_hi = -2;
+         if (cap_lo == -2) {
+            cap_lo = cap_hi = -1;
+            char const *range = getenv("TERAKAN_DEBUG_DISPATCH_RANGE");
+            if (range != NULL) {
+               char *end = NULL;
+               cap_lo = strtoll(range, &end, 10);
+               cap_hi = end != NULL && *end == ':' ? strtoll(end + 1, NULL, 10) : cap_lo;
+            }
+         }
+         capture_dispatch_idx = idx;
+         capture_in_range = cap_lo >= 0 && idx >= (uint64_t)cap_lo && idx <= (uint64_t)cap_hi;
+         if (capture_in_range) {
+            struct terakan_gfx_command_writer *writer = command_writer;
+            uint32_t const *pc =
+               (uint32_t const *)(void *)writer->push_constants_state.app_constants;
+            struct terakan_command_buffer_indirect_buffer const *ib = writer->indirect_buffer;
+            uint32_t const ib_off =
+               ib != NULL
+                  ? (uint32_t)(writer->indirect_buffer_append_ptr - ib->indirect_buffer)
+                  : 0;
+            uint32_t const ib_rem =
+               ib != NULL ? (uint32_t)(writer->indirect_buffer_finalizer_prepend_ptr -
+                                       writer->indirect_buffer_append_ptr)
+                          : 0;
+            fprintf(stderr,
+                    "[TERAKAN_CAPTURE] dispatch=%llu extent=%u lds=%u waves=%u ib=%p iboff=%u "
+                    "ibrem=%u pc=",
+                    (unsigned long long)idx,
+                    writer->push_constants_state.usage_compute.app_extent_bytes,
+                    writer->app_config_compute.lds_dwords_, writer->app_config_compute.num_waves_,
+                    (void const *)ib, ib_off, ib_rem);
+            for (unsigned w = 0; w < 32; ++w)
+               fprintf(stderr, "%s%u", w == 0 ? "" : " ", pc[w]);
+            fprintf(stderr, "\n");
+            struct terakan_hw_config_sqk const *sqk = &writer->hw_config_sqk;
+            unsigned res_index;
+            BITSET_FOREACH_SET (res_index, sqk->stages_[MESA_SHADER_COMPUTE].resources_bound,
+                                TERAKAN_RESOURCE_HW_COUNT_PIXEL_COMPUTE) {
+               struct terakan_hw_config_sqk_resource const *res = &sqk->resources_cs_[res_index];
+               fprintf(stderr,
+                       "[TERAKAN_CAPTURE] dispatch=%llu res=%u bo=%p bo_va=0x%" PRIx64
+                       " bo_size=%" PRIu64 " desc=%08x %08x %08x %08x %08x %08x %08x %08x\n",
+                       (unsigned long long)idx, res_index, (void const *)res->bo,
+                       res->bo != NULL ? res->bo->va : 0, res->bo != NULL ? res->bo->size : 0,
+                       res->descriptor.resource[0], res->descriptor.resource[1],
+                       res->descriptor.resource[2], res->descriptor.resource[3],
+                       res->descriptor.resource[4], res->descriptor.resource[5],
+                       res->descriptor.resource[6], res->descriptor.resource[7]);
+            }
+         }
       }
       if (skip_from >= 0 && idx >= (uint64_t)skip_from) {
          if (idx == (uint64_t)skip_from)
@@ -145,6 +206,15 @@ terakan_vk_cmd_dispatch(VkCommandBuffer const commandBuffer, uint32_t const grou
                                               groupCountZ);
    terakan_push_constants_set_base_workgroup(command_writer, baseGroupX, baseGroupY, baseGroupZ);
    terakan_gfx_command_writer_before_app_dispatch(command_writer);
+   if (capture_in_range) {
+      struct terakan_push_constants_state const *pc_state =
+         &command_writer->push_constants_state;
+      fprintf(stderr,
+              "[TERAKAN_CAPTURE2] dispatch=%llu extent=%u driver=%08x app_written=%u\n",
+              (unsigned long long)capture_dispatch_idx, pc_state->usage_compute.app_extent_bytes,
+              pc_state->usage_compute.driver_constants,
+              pc_state->allocation.app_up_to_date_bytes_written);
+   }
    /* Diagnostic: exercise the complete graphics-to-compute state transition and descriptor
     * programming, but omit execution. Unlike TERAKAN_DEBUG_SKIP_COMPUTE this isolates transition
     * corruption from shader execution and storage writes. */

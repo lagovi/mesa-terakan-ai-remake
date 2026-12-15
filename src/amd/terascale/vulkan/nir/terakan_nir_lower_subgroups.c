@@ -282,8 +282,16 @@ struct terakan_nir_lower_ballot_state {
 static void
 terakan_nir_ballot_barrier(nir_builder * const b, bool const acquire)
 {
-   nir_barrier(b, .execution_scope = SCOPE_WORKGROUP,
-               .memory_scope = SCOPE_WORKGROUP,
+   /* Subgroup scope on purpose: a subgroup is exactly one wavefront on
+    * Evergreen, and lanes of a wavefront execute in lockstep, so shared
+    * stores by lanes are visible to later loads by the same wave without
+    * a workgroup-wide GROUP_BARRIER. A workgroup barrier here deadlocks
+    * whenever the subgroup operation sits under a wave-divergent branch
+    * (e.g. ncnn reduction's stage 2 under `if (gl_SubgroupID == 0)`):
+    * only one wave arrives, the others never do. SFN does not emit
+    * GROUP_BARRIER for subgroup-scope barriers. */
+   nir_barrier(b, .execution_scope = SCOPE_SUBGROUP,
+               .memory_scope = SCOPE_SUBGROUP,
                .memory_semantics = acquire ? NIR_MEMORY_ACQUIRE : NIR_MEMORY_RELEASE,
                .memory_modes = nir_var_mem_shared);
 }

@@ -380,13 +380,14 @@ terakan_vk_pipeline_compute_create(struct terakan_device * const device,
                            shader->shader.bc.ndw * sizeof(uint32_t), machine_code_hash);
       _mesa_blake3_format(machine_code_blake3, machine_code_hash);
       fprintf(stderr,
-              "[TERAKAN_COMPUTE] create pipeline=%p module=%p module_bytes=%u blake3=%s "
-              "block=%u,%u,%u lds=%u waves=%u uav_mask=0x%08x shader_dwords=%u "
-              "machine_blake3=%s\n",
-              (void *)pipeline, (void *)(uintptr_t)create_info->stage.module, module->size,
-              module_blake3, pipeline->block_size_[0], pipeline->block_size_[1],
-              pipeline->block_size_[2], pipeline->lds_dwords_, pipeline->num_waves_,
-              pipeline->cb_target_mask_, shader->shader.bc.ndw, machine_code_blake3);
+               "[TERAKAN_COMPUTE] create pipeline=%p module=%p module_bytes=%u blake3=%s "
+               "block=%u,%u,%u lds=%u waves=%u ngpr=%u uav_mask=0x%08x shader_dwords=%u "
+               "machine_blake3=%s\n",
+               (void *)pipeline, (void *)(uintptr_t)create_info->stage.module, module->size,
+               module_blake3, pipeline->block_size_[0], pipeline->block_size_[1],
+               pipeline->block_size_[2], pipeline->lds_dwords_, pipeline->num_waves_,
+               shader->shader.bc.ngpr, pipeline->cb_target_mask_, shader->shader.bc.ndw,
+               machine_code_blake3);
    }
 
    uint32_t const shader_bo_bytes_shr8 =

@@ -99,6 +99,12 @@ terakan_vk_cmd_dispatch(VkCommandBuffer const commandBuffer, uint32_t const grou
          skip_from = from != NULL ? (int64_t)strtol(from, NULL, 10) : -1;
       }
       uint64_t idx = dispatch_index++;
+      if (getenv("TERAKAN_DEBUG_PUSH") != NULL) {
+         uint32_t const *pc =
+            (uint32_t const *)(void *)command_writer->push_constants_state.app_constants;
+         fprintf(stderr, "[TERAKAN_PUSH] dispatch=%llu pc0=%u pc1=%u pc2=%u pc3=%u pc4=%u\n",
+                 (unsigned long long)idx, pc[0], pc[1], pc[2], pc[3], pc[4]);
+      }
       if (skip_from >= 0 && idx >= (uint64_t)skip_from) {
          if (idx == (uint64_t)skip_from)
             fprintf(stderr,
